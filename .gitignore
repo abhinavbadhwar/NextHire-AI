@@ -1,0 +1,30 @@
+# Secrets & private data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+serviceAccount*.json
+firebase-adminsdk*.json
+secrets/
+credentials*
+
+# Dependencies & builds
+node_modules/
+dist/
+build/
+.vite/
+
+# Logs, uploads, local data
+*.log
+npm-debug.log*
+uploads/
+*.sqlite
+*.db
+
+# OS / editor junk
+.DS_Store
+__MACOSX/
+.vscode/
+.idea/
