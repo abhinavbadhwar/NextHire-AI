@@ -1,0 +1,38 @@
+# Optional Render Blueprint: New > Blueprint > pick this repo. Fill the 'sync: false' values in the dashboard.
+services:
+  - type: web
+    name: nexthire-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npx puppeteer browsers install chrome
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: PUPPETEER_CACHE_DIR
+        value: /opt/render/project/.render/chrome
+      - key: LLM_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: LLM_MODEL
+        value: llama-3.1-8b-instant,llama-3.3-70b-versatile
+      - key: LLM_API_KEY
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false   # your frontend URL, no trailing slash
+  - type: web
+    name: nexthire-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false   # your backend URL, no trailing slash
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

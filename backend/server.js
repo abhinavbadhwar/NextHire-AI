@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ override: true }); // values in backend/.env win over old terminal variables
 const http = require('http');
 const express = require('express');
 const cors = require('cors');
@@ -67,7 +67,17 @@ io.on('connection', socket => {
 
 const PORT = process.env.PORT || 5001;
 connectDB()
-  .then(() => server.listen(PORT, () => console.log(`\n  NextHire AI API -> http://localhost:${PORT}\n  AI: Ollama (${process.env.OLLAMA_MODEL || 'qwen2.5:3b'}) at ${process.env.OLLAMA_URL || 'http://127.0.0.1:11434'}\n`)))
+  .then(() => server.listen(PORT, () => {
+    const key = (process.env.LLM_API_KEY || '').trim();
+    console.log(`\n  NextHire AI API -> http://localhost:${PORT}`);
+    if (key) {
+      console.log(`  AI: hosted Llama, models: ${process.env.LLM_MODEL || 'llama-3.1-8b-instant,llama-3.3-70b-versatile'}`);
+      if (!key.startsWith('gsk_')) console.log('  WARNING: LLM_API_KEY does not start with gsk_ - use a key from console.groq.com/keys (Groq, not xAI Grok).');
+    } else {
+      console.log(`  AI: LLM_API_KEY is empty -> using local Ollama (${process.env.OLLAMA_MODEL || 'qwen2.5:3b'}). Paste your Groq key in backend/.env to use hosted Llama.`);
+    }
+    console.log('');
+  }))
   .catch(err => {
     console.error('\n  Could not connect to MongoDB:', err.message);
     console.error('  Start MongoDB locally, or put a MongoDB Atlas URL in backend/.env (MONGO_URI).\n');

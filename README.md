@@ -1,6 +1,6 @@
 # NextHire AI - Placement Tracker with AI Interview Assistant
 
-Full-stack MERN application (React 19 + Vite + Tailwind, Node/Express, MongoDB) with a local AI model (Ollama),
+Full-stack MERN application (React 19 + Vite + Tailwind, Node/Express, MongoDB) with Llama AI (hosted Llama API when deployed, local Ollama for offline use),
 Socket.io and WebRTC. Built to match the project synopsis.
 
 ## How the platform works (3 roles)
@@ -25,7 +25,7 @@ profile pages, earnings dashboard and recruiter analytics.
 - Search, filter by status/date, sort, CSV export (PapaParse) and PDF export (jsPDF)
 - Dashboard analytics with Recharts: status pie, funnel, 6-month trend, success rate
 - Smart reminders sorted by due date, optionally linked to an application
-- AI Interview Strategy: job description + resume PDF (pdf-parse) -> local LLM (Ollama) -> Zod-validated report
+- AI Interview Strategy: job description + resume PDF (pdf-parse) -> Llama LLM -> Zod-validated report
   (match score, skill gaps, technical/behavioural questions, 7-day plan)
 - AI Mock Interview with voice (Web Speech API) and text
 - ATS resume generator (AI-generated HTML -> Puppeteer PDF)
@@ -51,7 +51,7 @@ npm run seed      # optional demo data
 npm start         # http://localhost:5001
 ```
 Edit `backend/.env`: set `MONGO_URI`, a long random `JWT_SECRET`, and (optionally) `OLLAMA_URL` / `OLLAMA_MODEL`.
-The AI features run locally through Ollama, so no API key is needed: install it from https://ollama.com, run `ollama pull qwen2.5:3b`, and keep the Ollama app running.
+AI: either (a) paste a free Groq key in `LLM_API_KEY` to use hosted Llama 3.3 (works online and when deployed), or (b) leave it empty and use local Ollama (`ollama pull qwen2.5:3b`, keep the app running).
 
 **2. Frontend**
 ```
@@ -69,4 +69,23 @@ The seed already books the demo student with Rohit for tomorrow: both open the s
 
 ## Limitations (from the synopsis)
 No TURN server (calls may fail behind strict NATs), voice works best in Chrome, Admin role has no dedicated features yet,
-AI output quality depends on the local model and needs Ollama to be running.
+AI output quality depends on the Llama model used; the free hosted API has rate limits, and local mode needs Ollama running.
+
+
+## Deploy (Render + MongoDB Atlas + hosted Llama)
+1. **Atlas**: create a free M0 cluster, a DB user, Network Access `0.0.0.0/0`, and copy the connection string (add `/nexthire` before the `?`).
+2. **Groq**: create a free API key at https://console.groq.com/keys (this runs Llama 3.3 in the cloud).
+3. Push this repo to GitHub (`.env` is git-ignored).
+4. **Backend** on Render: New > Web Service, Root Directory `backend`, Build `npm install`, Start `npm start`. Env vars: `MONGO_URI`, `JWT_SECRET`, `LLM_API_KEY`, `LLM_MODEL=llama-3.1-8b-instant,llama-3.3-70b-versatile`, `CLIENT_URL` (set after step 5).
+5. **Frontend** on Render: New > Static Site, Root Directory `frontend`, Build `npm install && npm run build`, Publish `dist`, env `VITE_API_URL=<backend URL>`, and a Rewrite rule `/*` -> `/index.html`.
+6. Set the backend `CLIENT_URL` to the frontend URL (no trailing slash) and redeploy the backend.
+7. `render.yaml` in the root can create both services at once (New > Blueprint).
+
+Free Render services sleep when idle (first request can take ~50 s). Resume PDF export uses headless Chrome and may not work on the free plan.
+
+## Quick start (local)
+1. `backend/.env` -> paste your Groq key after `LLM_API_KEY=` (from https://console.groq.com/keys, starts with `gsk_`).
+2. Terminal 1: `cd backend && npm install && npm run seed && npm start`
+3. Terminal 2: `cd frontend && npm install && npm run dev`
+4. Open http://localhost:5173 and log in with `demo@nexthire.ai` / `demo1234`.
+The server prints which AI it uses at startup. If a Llama model name is retired, it automatically finds one your key can use.

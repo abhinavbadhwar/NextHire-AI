@@ -3,7 +3,9 @@ exports.htmlToPdf = async html => {
   let puppeteer;
   try { puppeteer = require('puppeteer'); }
   catch { throw Object.assign(new Error('Puppeteer is not installed. Run npm install in /backend.'), { status: 500 }); }
-  const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+  let browser;
+  try { browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] }); }
+  catch { throw Object.assign(new Error('PDF export is not available on this server right now. Please try again later.'), { status: 503 }); }
   try {
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: 'load' });

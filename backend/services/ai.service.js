@@ -1,8 +1,14 @@
 // All AI calls live here. Controllers never talk to the AI directly.
-// This version talks to a LOCAL model through Ollama (no API key, no internet needed).
+// Deployed: hosted Llama via an OpenAI-compatible API (set LLM_API_KEY). Local: Ollama (no key needed).
 
 const { z } = require('zod');
 
+// Hosted Llama (used when deployed). Any OpenAI-compatible API works; default is Groq.
+const LLM_API_KEY = (process.env.LLM_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+const LLM_BASE_URL = (process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, '');
+// One model, or several separated by commas: if a model is not available for your key, the next one is tried.
+const LLM_MODELS = (process.env.LLM_MODEL || 'llama-3.1-8b-instant,llama-3.3-70b-versatile').split(',').map(m => m.trim()).filter(Boolean);
+// Local Ollama (only used when LLM_API_KEY is not set).
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:3b';
 
@@ -24,13 +30,62 @@ const toMessages = (system, contents) => {
 };
 
 async function generate({ system, contents, json = false }) {
+  const messages = toMessages(system, contents);
   try {
+    if (LLM_API_KEY) { // hosted Llama (deployment)
+      const tried = new Set();
+      let lastErr;
+      const attempt = async (model, useJson = json) => {
+        tried.add(model);
+        const res = await fetch(`${LLM_BASE_URL}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LLM_API_KEY}` },
+          body: JSON.stringify({
+            model,
+            messages,
+            temperature: 0.7,
+            ...(useJson && { response_format: { type: 'json_object' } })
+          }),
+          signal: AbortSignal.timeout(90 * 1000)
+        });
+        if (res.status === 429) throw Object.assign(new Error('AI is busy right now. Please try again in a minute.'), { status: 429 });
+        if (res.status === 401) throw Object.assign(new Error('The AI API key is invalid. Use a key from console.groq.com/keys (starts with gsk_).'), { status: 502 });
+        if (res.ok) {
+          const data = await res.json();
+          return { ok: true, text: (data.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim() };
+        }
+        const body = await res.text();
+        if (useJson && res.status === 400 && /response_format|json/i.test(body)) return attempt(model, false); // model has no JSON mode: ask in plain text
+        lastErr = new Error(`LLM API ${res.status} (${model}): ${body}`);
+        if (res.status === 404 || /model_not_found|decommissioned|does not exist/.test(body)) {
+          console.warn(`Model ${model} unavailable, trying next`);
+          return { ok: false };
+        }
+        throw lastErr;
+      };
+      for (const model of LLM_MODELS) { const r = await attempt(model); if (r.ok) return r.text; }
+      // None of the configured models work: ask the API which models this key can use and try any Llama chat model.
+      let available = [];
+      try {
+        const list = await fetch(`${LLM_BASE_URL}/models`, { headers: { Authorization: `Bearer ${LLM_API_KEY}` }, signal: AbortSignal.timeout(15 * 1000) });
+        if (!list.ok) console.warn(`Could not list models (HTTP ${list.status}): ${(await list.text()).slice(0, 200)}`);
+        else {
+          available = ((await list.json()).data || []).map(m => m.id);
+          console.warn('Models this API key can see:', available.join(', ') || '(none)');
+          const ids = available.filter(id => /llama|gpt-oss|qwen/i.test(id) && !/guard|safeguard|whisper|tts|orpheus|vision|prompt/i.test(id) && !tried.has(id));
+          for (const model of ids) { const r = await attempt(model); if (r.ok) { console.warn(`Using ${model}. Put it in LLM_MODEL to skip the search.`); return r.text; } }
+        }
+      } catch (e) { if (e.status) throw e; }
+      if (available.length) throw Object.assign(new Error('None of the Llama models are allowed for this Groq key. Open console.groq.com > Settings > Limits (Model Permissions) and allow them, or set LLM_MODEL to one of: ' + available.slice(0, 8).join(', ')), { status: 502 });
+      throw lastErr || new Error('No usable Llama model for this API key.');
+    }
+    // local Ollama
     const res = await fetch(`${OLLAMA_URL}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: OLLAMA_MODEL,
-        messages: toMessages(system, contents),
+        messages,
         stream: false,
         ...(json && { format: 'json' }),
         options: { temperature: 0.7, num_ctx: 4096 }
@@ -41,10 +96,11 @@ async function generate({ system, contents, json = false }) {
     const data = await res.json();
     return data.message?.content || '';
   } catch (e) {
+    if (e.status) throw e;
     const down = e.cause?.code === 'ECONNREFUSED' || /fetch failed/.test(e.message);
     throw Object.assign(
       new Error(down
-        ? 'Cannot reach Ollama. Open the Ollama app (or run "ollama serve") and try again.'
+        ? (LLM_API_KEY ? 'Cannot reach the AI service. Try again.' : 'Cannot reach Ollama. Open the Ollama app (or run "ollama serve") and try again.')
         : 'AI service error: ' + (e.message || 'try again')),
       { status: down ? 503 : 502 }
     );
