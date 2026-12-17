@@ -14,6 +14,7 @@ const Booking = require('./models/Booking');
 
 const app = express();
 const server = http.createServer(app);
+app.set('trust proxy', 1);
 const CLIENT = process.env.CLIENT_URL || 'http://localhost:5173';
 
 app.use(helmet({ crossOriginResourcePolicy: false }));

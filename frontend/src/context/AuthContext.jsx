@@ -23,8 +23,6 @@ export function AuthProvider({ children }) {
     setUser(user);
     connectSocket();
   };
-  const login = async (email, password) => accept((await api.post('/auth/login', { email, password })).data);
-  const register = async body => accept((await api.post('/auth/register', body)).data);
   const logout = async () => {
     try { await api.post('/auth/logout'); } catch { /* ignore */ }
     localStorage.removeItem('nh_token');
@@ -33,5 +31,5 @@ export function AuthProvider({ children }) {
   };
 
   const updateUser = u => setUser(u);
-  return <AuthCtx.Provider value={{ user, loading, login, register, logout, updateUser }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user, loading, accept, logout, updateUser }}>{children}</AuthCtx.Provider>;
 }

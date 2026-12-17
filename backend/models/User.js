@@ -14,7 +14,9 @@ const Profile = new mongoose.Schema({
 module.exports = mongoose.model('User', new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  password: { type: String, required: true, select: false },
+  password: { type: String, select: false },
+  emailVerified: { type: Boolean, default: false },
+  passwordChangedAt: Date,
   role: { type: String, enum: ['user', 'interviewer', 'recruiter', 'admin'], default: 'user' },
   profile: { type: Profile, default: () => ({}) },
   savedJobs: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Job' }]

@@ -18,6 +18,9 @@ const upload = multer({
 });
 
 // Auth
+router.use(['/auth/register', '/auth/login', '/auth/verify', '/auth/forgot', '/auth/reset', '/auth/google', '/auth/apple'],
+  require('express-rate-limit')({ windowMs: 15 * 60 * 1000, limit: 30, message: { message: 'Too many attempts. Try later.' } }));
+for (const k of ['verify', 'forgot', 'reset', 'google', 'apple']) router.post(`/auth/${k}`, wrap(auth[k]));
 router.post('/auth/register', wrap(auth.register));
 router.post('/auth/login', wrap(auth.login));
 router.post('/auth/logout', protect, wrap(auth.logout));
