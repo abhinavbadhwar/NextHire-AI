@@ -17,9 +17,9 @@ services:
         value: llama-3.1-8b-instant,llama-3.3-70b-versatile
       - key: LLM_API_KEY
         sync: false
-      - key: BREVO_API_KEY
+      - key: SMTP_PASS
         sync: false
-      - key: MAIL_FROM
+      - key: SMTP_USER
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false

@@ -1,19 +1,26 @@
 const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 const Otp = require('../models/Otp');
 const { httpError } = require('../utils/status');
 const hash = c => crypto.createHmac('sha256', process.env.JWT_SECRET).update(c).digest('hex');
 
-// Brevo HTTP API: works on hosts that block SMTP ports
+// Sends from our own Gmail account over SMTP (needs a Google app password)
+const mailer = () => nodemailer.createTransport({ service: 'gmail', connectionTimeout: 10000,
+  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } });
+
 async function mail(to, code) {
-  if (!process.env.BREVO_API_KEY) {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     if (process.env.NODE_ENV === 'production') throw httpError(500, 'Email is not configured.');
     return console.log(`OTP for ${to}: ${code}`);
   }
-  const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST',
-    headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ sender: { name: 'NextHire AI', email: process.env.MAIL_FROM }, to: [{ email: to }],
-      subject: 'Your NextHire AI code', textContent: `Your code is ${code}. It expires in 10 minutes.` }) });
-  if (!r.ok) throw httpError(502, 'Could not send the email. Try again.');
+  try {
+    await mailer().sendMail({ from: `"NextHire AI" <${process.env.SMTP_USER}>`, to,
+      subject: 'Your NextHire AI code', text: `Your code is ${code}. It expires in 10 minutes.` });
+  } catch (e) {
+    console.error('Email failed:', e.message);
+    await Otp.deleteMany({ email: to }); // allow an immediate retry
+    throw httpError(502, 'Could not send the email. Try again.');
+  }
 }
 
 exports.send = async (email, purpose) => {
